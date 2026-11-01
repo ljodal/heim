@@ -260,8 +260,12 @@ class NetatmoClient(BaseAPIClient):
         if response.status_code == 403:
             error_data = response.json()
             error = error_data.get("error", {})
-            if isinstance(error, dict) and error.get("code") == 3:
-                raise ExpiredAccessToken("Access token has expired")
+            # 2 = invalid access token, 3 = expired access token. Both mean we
+            # should try refreshing the token.
+            if isinstance(error, dict) and error.get("code") in (2, 3):
+                raise ExpiredAccessToken(
+                    f"Access token is invalid or expired: {error.get('message')}"
+                )
             raise NetatmoAPIError(f"API request forbidden: {error}")
 
         if response.status_code == 401:
