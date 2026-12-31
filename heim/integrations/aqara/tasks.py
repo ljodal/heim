@@ -5,6 +5,7 @@ import structlog
 from ...sensors.queries import save_measurements
 from ...sensors.types import Attribute
 from ...tasks import task
+from ..common.backfill import backfill_delay, fetch_page
 from .client import AqaraClient
 from .queries import get_aqara_sensor
 from .types import QueryResourceHistoryResult
@@ -48,6 +49,7 @@ async def update_sensor_data(
     sensor_id: int,
     from_time: datetime | None = None,
     to_time: datetime | None = None,
+    backfill: bool = False,
 ) -> None:
     """
     Load and save measurements for the given sensor.
@@ -77,7 +79,9 @@ async def update_sensor_data(
     total_measurements = 0
     result: QueryResourceHistoryResult | None = None
     while True:
-        result = await client.get_resource_history(
+        result = await fetch_page(
+            backfill,
+            client.get_resource_history,
             device_id=aqara_id,
             resource_ids=resource_mapping,
             from_time=from_time,
@@ -104,6 +108,9 @@ async def update_sensor_data(
         # If no scan_id returned, we've reached the end of pagination
         if not result.scan_id:
             break
+
+        if backfill:
+            await backfill_delay()
 
         logger.info(
             "Fetched measurements",
