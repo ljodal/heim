@@ -279,5 +279,6 @@ async def backfill_sensor(
         sensor_id=sensor_id,
         from_time=from_time,
         to_time=now,
+        backfill=True,
     )
     click.echo("Done!")

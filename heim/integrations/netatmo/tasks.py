@@ -48,6 +48,7 @@ async def update_sensor_data(
     sensor_id: int,
     from_time: datetime | None = None,
     to_time: datetime | None = None,
+    backfill: bool = False,
 ) -> None:
     """
     Load and save measurements for the given Netatmo sensor.
@@ -100,6 +101,7 @@ async def update_sensor_data(
             measure_types=measure_types,
             date_begin=from_time,
             date_end=to_time,
+            backfill=backfill,
         )
     except Exception as e:
         logger.error(

@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 import structlog
 
 from ..common import BaseAPIClient, getenv
+from ..common.backfill import backfill_delay, fetch_page
 from ..common.client import OAuthAccount
 from .exceptions import (
     ExpiredAccessToken,
@@ -161,6 +162,7 @@ class NetatmoClient(BaseAPIClient):
         measure_types: list[str],
         date_begin: datetime | None = None,
         date_end: datetime | None = None,
+        backfill: bool = False,
     ) -> dict[str, list[tuple[datetime, float | None]]]:
         """
         Get historical measurements for a device/module.
@@ -175,6 +177,7 @@ class NetatmoClient(BaseAPIClient):
             measure_types: List of measure types (Temperature, Humidity, etc.)
             date_begin: Start of period (optional)
             date_end: End of period (optional)
+            backfill: Pace page requests and retry transient errors.
 
         Returns:
             Dict mapping measure type to list of (timestamp, value) tuples
@@ -185,6 +188,11 @@ class NetatmoClient(BaseAPIClient):
 
         current_begin = int(date_begin.timestamp()) if date_begin else None
         end_timestamp = int(date_end.timestamp()) if date_end else None
+
+        async def get_page(params: dict[str, str]) -> list[MeasureBatch]:
+            return await self._api_request(
+                "getmeasure", ApiResponse[list[MeasureBatch]], params=params
+            )
 
         while True:
             params: dict[str, str] = {
@@ -199,9 +207,7 @@ class NetatmoClient(BaseAPIClient):
             if end_timestamp:
                 params["date_end"] = str(end_timestamp)
 
-            response = await self._api_request(
-                "getmeasure", ApiResponse[list[MeasureBatch]], params=params
-            )
+            response = await fetch_page(backfill, get_page, params)
 
             # Track the latest timestamp we've seen for pagination
             latest_timestamp = 0
@@ -227,6 +233,9 @@ class NetatmoClient(BaseAPIClient):
             current_begin = latest_timestamp + 1
             if end_timestamp and current_begin >= end_timestamp:
                 break
+
+            if backfill:
+                await backfill_delay()
 
             logger.info(
                 "Paginating getmeasure request",

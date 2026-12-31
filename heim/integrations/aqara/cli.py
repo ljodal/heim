@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 import click
 
 from ... import db
+from ..common.backfill import backfill_delay
 from .client import AqaraClient
 from .queries import create_aqara_account, create_aqara_sensor, get_aqara_sensors
 from .tasks import update_sensor_data
@@ -166,6 +167,9 @@ async def backfill_sensor(
     click.echo(f"Backfilling sensor {sensor_id}, {days} days back in 7-day windows...")
 
     for window_end_days in range(0, days, 7):
+        if window_end_days:
+            await backfill_delay()
+
         window_start_days = min(window_end_days + 7, days)
         from_time = now - timedelta(days=window_start_days)
         to_time = now - timedelta(days=window_end_days)
@@ -176,6 +180,7 @@ async def backfill_sensor(
             sensor_id=sensor_id,
             from_time=from_time,
             to_time=to_time,
+            backfill=True,
         )
 
     click.echo("Done!")
